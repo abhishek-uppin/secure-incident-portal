@@ -5,9 +5,11 @@ from django.contrib.auth.models import AnonymousUser, Group
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import get_random_string
 from types import SimpleNamespace
 
 from . import audit
+from .admin import PortalUserChangeForm
 from .models import AuditLog, Incident, Note
 from .roles import ROLE_ANALYST, ROLE_EMPLOYEE, ROLE_ADMIN, ALL_ROLES, get_role
 from .views import STATUS_OPEN
@@ -539,3 +541,118 @@ class RoleTests(TestCase):
         user.is_superuser = True
         user.save()
         self.assertIsNone(get_role(user))
+
+class OneRoleFormTests(TestCase):
+    def make_form(self, user, group_names, **extra):
+        data = {
+            "username": user.username,
+            "date_joined": user.date_joined,
+            "is_active": True,
+            "groups": [
+                Group.objects.get_or_create(name=name)[0].pk for name in group_names
+            ],
+        }
+        data.update(extra)
+        return PortalUserChangeForm(data=data, instance=user)
+
+    def test_exactly_one_role_is_accepted(self):
+        form = self.make_form(make_user("target"), [ROLE_EMPLOYEE])
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_no_role_is_rejected(self):
+        form = self.make_form(make_user("target"), [])
+        self.assertIn("groups", form.errors)
+
+    def test_two_roles_are_rejected(self):
+        form = self.make_form(make_user("target"), [ROLE_EMPLOYEE, ROLE_ANALYST])
+        self.assertIn("groups", form.errors)
+
+    def test_unknown_group_is_rejected(self):
+        form = self.make_form(make_user("target"), ["Contractor"])
+        self.assertIn("groups", form.errors)
+
+    def test_superuser_account_needs_no_role(self):
+        user = make_user("root")
+        user.is_superuser = True
+        user.save()
+        form = self.make_form(user, [], is_superuser=True)
+        self.assertNotIn("groups", form.errors)
+
+    def test_forged_is_superuser_cannot_switch_the_rule_off(self):
+        form = self.make_form(make_user("target"), [], is_superuser=True)
+        form.fields.pop("is_superuser")
+        self.assertIn("groups", form.errors)
+
+class LoginTests(TestCase):
+    def setUp(self):
+        self.password = get_random_string(24)
+        self.user = User.objects.create_user(username="alice", password=self.password)
+        self.login_url = reverse("login")
+
+    def post_login(self, username="alice", password=None, url=None, **extra):
+        data = {
+            "username": username,
+            "password": self.password if password is None else password,
+        }
+        data.update(extra)
+        return self.client.post(url or self.login_url, data)
+
+    def is_logged_in(self):
+        return "_auth_user_id" in self.client.session
+
+    def test_valid_login_goes_to_incident_list(self):
+        response = self.post_login()
+        self.assertRedirects(
+            response, reverse("incident-list"), fetch_redirect_response=False
+        )
+        self.assertTrue(self.is_logged_in())
+
+    def test_wrong_password_and_unknown_user_give_the_same_error(self):
+        wrong_password = self.post_login(password=get_random_string(24))
+        unknown_user = self.post_login(username="nobody")
+        errors_one = list(wrong_password.context["form"].non_field_errors())
+        errors_two = list(unknown_user.context["form"].non_field_errors())
+        self.assertTrue(errors_one)
+        self.assertEqual(errors_one, errors_two)
+        self.assertFalse(self.is_logged_in())
+
+    def test_inactive_user_is_refused(self):
+        self.user.is_active = False
+        self.user.save()
+        response = self.post_login()
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(self.is_logged_in())
+
+    def test_next_to_another_site_in_the_url_is_not_followed(self):
+        response = self.post_login(url=self.login_url + "?next=https://evil.example/")
+        self.assertEqual(response["Location"], reverse("incident-list"))
+
+    def test_next_to_another_site_in_the_form_is_not_followed(self):
+        response = self.post_login(next="https://evil.example/")
+        self.assertEqual(response["Location"], reverse("incident-list"))
+
+    def test_next_to_a_local_page_is_followed(self):
+        response = self.post_login(next=reverse("incident-create"))
+        self.assertEqual(response["Location"], reverse("incident-create"))
+
+    def test_session_key_changes_at_login(self):
+        session = self.client.session
+        session["probe"] = "x"
+        session.save()
+        before = session.session_key
+        self.post_login()
+        self.assertNotEqual(self.client.session.session_key, before)
+
+    def test_logout_by_get_is_refused_and_keeps_the_session(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("logout"))
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue(self.is_logged_in())
+
+    def test_logout_by_post_ends_the_session(self):
+        self.client.force_login(self.user)
+        response = self.client.post(reverse("logout"))
+        self.assertRedirects(
+            response, reverse("incident-home"), fetch_redirect_response=False
+        )
+        self.assertFalse(self.is_logged_in())
