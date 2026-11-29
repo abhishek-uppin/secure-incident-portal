@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 
+
 class Category(models.TextChoices):
     PHISHING = "phishing", "Phishing"
     MALWARE = "malware", "Malware"
@@ -10,16 +11,19 @@ class Category(models.TextChoices):
     LOST_STOLEN_DEVICE = "lost_stolen_device", "Lost/Stolen Device"
     OTHER = "other", "Other"
 
+
 class Severity(models.TextChoices):
     LOW = "low", "Low (P4)"
     MEDIUM = "medium", "Medium (P3)"
     HIGH = "high", "High (P2)"
     CRITICAL = "critical", "Critical (P1)"
 
+
 class Status(models.TextChoices):
     OPEN = "open", "Open"
     INVESTIGATING = "investigating", "Investigating"
     CLOSED = "closed", "Closed"
+
 
 class Incident(models.Model):
     title = models.CharField(max_length=100)
@@ -35,6 +39,7 @@ class Incident(models.Model):
     def __str__(self):
         return self.title
 
+
 class Note(models.Model):
     incident = models.ForeignKey(Incident, on_delete=models.PROTECT, related_name="notes")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="authored_notes")
@@ -43,6 +48,7 @@ class Note(models.Model):
 
     def __str__(self):
         return f"{self.incident} by {self.author}"
+
 
 class AuditLog(models.Model):
     class Action(models.TextChoices):
@@ -68,4 +74,4 @@ class AuditLog(models.Model):
         ordering = ["-timestamp"]
 
     def __str__(self):
-        return f"At {self.timestamp}, {self.actor} has {self.action}" 
+        return f"At {self.timestamp}, {self.actor} has {self.action}"

@@ -33,14 +33,18 @@ def can_edit_incident(user, role, incident):
         and incident.status == STATUS_OPEN
     )
 
+
 def can_delete_incident(role):
     return role == ROLE_ADMIN
+
 
 def can_triage_incident(role):
     return role == ROLE_ANALYST
 
+
 def can_add_note(role):
     return role == ROLE_ANALYST
+
 
 NO_ROLE_MESSAGE = "Your account has no role yet. Contact an administrator."
 

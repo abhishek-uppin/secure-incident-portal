@@ -29,6 +29,7 @@ class PortalUserChangeForm(UserChangeForm):
 @admin.register(User)
 class PortalUserAdmin(BaseUserAdmin):
     form = PortalUserChangeForm
+
     def get_readonly_fields(self, request, obj=None):
         fields = list(super().get_readonly_fields(request, obj))
         if not request.user.is_superuser:
@@ -36,9 +37,11 @@ class PortalUserAdmin(BaseUserAdmin):
         return fields
 
     def has_change_permission(self, request, obj=None):
-        if (obj is not None 
-        and (obj.is_superuser or obj.is_staff or obj == request.user)
-        and not request.user.is_superuser):
+        if (
+            obj is not None
+            and (obj.is_superuser or obj.is_staff or obj == request.user)
+            and not request.user.is_superuser
+        ):
             return False
         return super().has_change_permission(request, obj)
 

@@ -232,6 +232,7 @@ class IncidentEditTests(TestCase):
         self.mine.save()
         self.assertNotContains(self.client.get(detail), self.url(self.mine))
 
+
 class IncidentTriageTests(TestCase):
     def setUp(self):
         self.owner = make_user("owner", ROLE_EMPLOYEE)
@@ -344,6 +345,7 @@ class NoteTests(TestCase):
         response = self.client.get(reverse("incident-detail", args=[self.incident.pk]))
         self.assertEqual(response.status_code, 404)
 
+
 class IncidentDeleteTests(TestCase):
     def setUp(self):
         self.owner = make_user("owner", ROLE_EMPLOYEE)
@@ -412,6 +414,7 @@ class IncidentDeleteTests(TestCase):
         response = self.client.post(self.url)
         self.assertRedirects(response, reverse("incident-home"))
         self.assertTrue(Incident.objects.filter(pk=self.incident.pk).exists())
+
 
 class AuditLogTests(TestCase):
     def setUp(self):
@@ -507,6 +510,7 @@ class AuditLogTests(TestCase):
         with self.assertRaises(ValueError):
             audit.log_event(request, "BANANA")
 
+
 class RoleTests(TestCase):
     def test_each_single_role_is_returned(self):
         for name in ALL_ROLES:
@@ -541,6 +545,7 @@ class RoleTests(TestCase):
         user.is_superuser = True
         user.save()
         self.assertIsNone(get_role(user))
+
 
 class OneRoleFormTests(TestCase):
     def make_form(self, user, group_names, **extra):
@@ -582,6 +587,7 @@ class OneRoleFormTests(TestCase):
         form = self.make_form(make_user("target"), [], is_superuser=True)
         form.fields.pop("is_superuser")
         self.assertIn("groups", form.errors)
+
 
 class LoginTests(TestCase):
     def setUp(self):

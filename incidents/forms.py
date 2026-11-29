@@ -24,13 +24,14 @@ class IncidentForm(forms.ModelForm):
             raise forms.ValidationError("The time cannot be in the future.")
         return value
 
+
 class IncidentTriageForm(forms.ModelForm):
     class Meta:
         model = Incident
         fields = ("status", "severity")
 
+
 class NoteForm(forms.ModelForm):
     class Meta:
         model = Note
         fields = ("text",)
-
