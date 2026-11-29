@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import AnonymousUser, Group
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from . import audit
 from .models import AuditLog, Incident, Note
-from .roles import ROLE_ANALYST, ROLE_EMPLOYEE, ROLE_ADMIN
+from .roles import ROLE_ANALYST, ROLE_EMPLOYEE, ROLE_ADMIN, ALL_ROLES, get_role
 from .views import STATUS_OPEN
 
 
@@ -504,3 +504,38 @@ class AuditLogTests(TestCase):
         request = SimpleNamespace(user=self.owner)
         with self.assertRaises(ValueError):
             audit.log_event(request, "BANANA")
+
+class RoleTests(TestCase):
+    def test_each_single_role_is_returned(self):
+        for name in ALL_ROLES:
+            with self.subTest(role=name):
+                user = make_user("user_" + name.lower(), name)
+                self.assertEqual(get_role(user), name)
+
+    def test_no_group_gives_none(self):
+        self.assertIsNone(get_role(make_user("nogroup")))
+
+    def test_two_groups_give_none(self):
+        user = make_user("two", ROLE_EMPLOYEE)
+        user.groups.add(Group.objects.get_or_create(name=ROLE_ANALYST)[0])
+        self.assertIsNone(get_role(user))
+
+    def test_unknown_group_gives_none(self):
+        user = make_user("unknown")
+        user.groups.add(Group.objects.create(name="Contractor"))
+        self.assertIsNone(get_role(user))
+
+    def test_inactive_user_gives_none(self):
+        user = make_user("inactive", ROLE_ANALYST)
+        user.is_active = False
+        user.save()
+        self.assertIsNone(get_role(user))
+
+    def test_anonymous_gives_none(self):
+        self.assertIsNone(get_role(AnonymousUser()))
+
+    def test_superuser_has_no_bypass(self):
+        user = make_user("root")
+        user.is_superuser = True
+        user.save()
+        self.assertIsNone(get_role(user))
