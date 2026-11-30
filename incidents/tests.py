@@ -1,7 +1,9 @@
 from datetime import timedelta
+from io import StringIO
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import AnonymousUser, Group
+from django.contrib.auth.models import AnonymousUser, Group, Permission
+from django.core.management import call_command
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -662,3 +664,57 @@ class LoginTests(TestCase):
             response, reverse("incident-home"), fetch_redirect_response=False
         )
         self.assertFalse(self.is_logged_in())
+
+
+EXPECTED_ADMIN_PERMISSIONS = {
+    ("auth", "add_user"),
+    ("auth", "change_user"),
+    ("auth", "view_user"),
+    ("incidents", "delete_incident"),
+    ("incidents", "view_auditlog"),
+    ("incidents", "view_incident"),
+    ("incidents", "view_note"),
+}
+
+
+class SetupRolesTests(TestCase):
+    def run_command(self):
+        call_command("setup_roles", stdout=StringIO())
+
+    def permission_pairs(self, group_name):
+        group = Group.objects.get(name=group_name)
+        return set(group.permissions.values_list("content_type__app_label", "codename"))
+
+    def test_creates_the_three_groups(self):
+        self.run_command()
+        names = set(Group.objects.values_list("name", flat=True))
+        self.assertEqual(names, set(ALL_ROLES))
+
+    def test_admin_group_has_exactly_the_expected_permissions(self):
+        self.run_command()
+        self.assertEqual(self.permission_pairs(ROLE_ADMIN), EXPECTED_ADMIN_PERMISSIONS)
+
+    def test_employee_and_analyst_have_no_permissions(self):
+        self.run_command()
+        self.assertEqual(self.permission_pairs(ROLE_EMPLOYEE), set())
+        self.assertEqual(self.permission_pairs(ROLE_ANALYST), set())
+
+    def test_running_twice_changes_nothing(self):
+        self.run_command()
+        self.run_command()
+        self.assertEqual(Group.objects.count(), 3)
+        self.assertEqual(self.permission_pairs(ROLE_ADMIN), EXPECTED_ADMIN_PERMISSIONS)
+
+    def test_extra_admin_permission_is_removed_on_rerun(self):
+        self.run_command()
+        extra = Permission.objects.get(content_type__app_label="auth", codename="delete_user")
+        Group.objects.get(name=ROLE_ADMIN).permissions.add(extra)
+        self.run_command()
+        self.assertEqual(self.permission_pairs(ROLE_ADMIN), EXPECTED_ADMIN_PERMISSIONS)
+
+    def test_permission_given_to_analyst_is_removed_on_rerun(self):
+        self.run_command()
+        extra = Permission.objects.get(content_type__app_label="incidents", codename="view_incident")
+        Group.objects.get(name=ROLE_ANALYST).permissions.add(extra)
+        self.run_command()
+        self.assertEqual(self.permission_pairs(ROLE_ANALYST), set())
