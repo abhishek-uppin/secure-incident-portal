@@ -155,6 +155,7 @@ To check that tests can actually fail each protection was temporarily removed an
 - OWASP Application Security Verification Standard (ASVS): https://owasp.org/projects/asvs
 - Bandit: https://bandit.readthedocs.io/
 - pip-audit: https://github.com/pypa/pip-audit
+- Net Ninja, "Testing in Django" (YouTube playlist), https://www.youtube.com/playlist?list=PL4cUxeGkcC9ic9O6xDW2d1qMp3rMOb0Nu
 
 ## Author
 
